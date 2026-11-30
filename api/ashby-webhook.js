@@ -16,6 +16,7 @@ import {
   formatDay,
   formatHour,
   mentionAll,
+  isEnglish,
 } from "../lib/iris.js";
 
 // ===== Webhook =====
@@ -23,6 +24,7 @@ import {
 // - Screening : rien (le thread s'ouvre au feedback de screening 3 ou 4, voir lib/feedback.js)
 // - Hiring Manager : "<Candidat (lien Ashby)> a pris RDV pour son entretien Hiring Manager avec @interviewer le …"
 // - Final : message avec le planning complet des interviews
+// - Postes en Allemagne : les mêmes messages en anglais (isEnglish, lib/iris.js)
 // - pas encore de thread : ce message devient le thread du candidat
 // - thread existant : on répond dedans
 // Chaque message contient l'id du planning Ashby dans son lien : un même planning n'est jamais posté deux fois.
@@ -79,16 +81,18 @@ async function onInterviewScheduled(schedule) {
 
   const name = application.candidate.name;
   const link = applicationLink(application);
+  const en = isEnglish(application);
   for (const event of events) {
     // Repère invisible (dans le lien) : planning + heure. Même heure = déjà posté ; nouvelle heure = RDV décalé, on reposte.
     const key = `s=${schedule.id}.${Date.parse(event.startTime) / 1000}`;
     if (already.some((m) => m.text.includes(key))) continue;
     const label = STAGE_LABELS[kind] ?? (await getInterview(event.interviewId)).title;
     const who = await mentionAll(event.interviewers);
-    const text =
-      `<${link}?${key}|${name}> a pris RDV pour son entretien ${label}` +
-      (who ? ` avec ${who}` : "") +
-      ` ${formatDate(event.startTime)}`;
+    const text = en
+      ? `<${link}?${key}|${name}> booked their ${label} interview` + (who ? ` with ${who}` : "") + ` ${formatDate(event.startTime, true)}`
+      : `<${link}?${key}|${name}> a pris RDV pour son entretien ${label}` +
+        (who ? ` avec ${who}` : "") +
+        ` ${formatDate(event.startTime)}`;
     const posted = await postMessage({ channel, text, threadTs: ts });
     if (!ts) ts = posted; // le premier message devient le thread du candidat
   }
@@ -107,22 +111,29 @@ async function postFinalPlanning({ application, schedule, events, channel, ts, a
   const name = application.candidate.name;
   const link = applicationLink(application);
   const key = `s=${schedule.id}.${Date.parse(events[0].startTime) / 1000}`;
+  const en = isEnglish(application);
 
   const lines = [];
   let day = null;
   for (const e of events) {
-    const d = formatDay(e.startTime);
+    const d = formatDay(e.startTime, en);
     if (d !== day) {
       lines.push(`*${d.charAt(0).toUpperCase() + d.slice(1)}*`);
       day = d;
     }
     const title = (await getInterview(e.interviewId)).title;
     const who = await mentionAll(e.interviewers);
-    lines.push(`• *${formatHour(e.startTime)}–${formatHour(e.endTime)}* · ${title}${who ? ` · ${who}` : ""}`);
+    lines.push(`• *${formatHour(e.startTime, en)}–${formatHour(e.endTime, en)}* · ${title}${who ? ` · ${who}` : ""}`);
   }
 
-  const text =
-    `Hello, nous recevons <${link}?${key}|${name}> pour son entretien final le *${formatDay(events[0].startTime)}* ` +
+  const text = en
+    ? `Hello, we're welcoming <${link}?${key}|${name}> for their final interview on *${formatDay(events[0].startTime, true)}* ` +
+      `for the ${application.job.title} position.\n\n` +
+      `Interview schedule:\n${lines.join("\n")}\n\n` +
+      `Use this thread to discuss the candidate during the interview. ` +
+      `You'll be asked for your feedback in a private message at the end of your slot.\n\n` +
+      `Have a great interview! 😊`
+    : `Hello, nous recevons <${link}?${key}|${name}> pour son entretien final le *${formatDay(events[0].startTime)}* ` +
     `pour le poste de ${application.job.title}.\n\n` +
     `Planning des interviews :\n${lines.join("\n")}\n\n` +
     `Ce thread vous servira à échanger sur le candidat pendant l'entretien. ` +
@@ -160,6 +171,7 @@ async function onInterviewCancelled(schedule) {
 
   const name = application.candidate.name;
   const base = applicationLink(application);
+  const en = isEnglish(application);
   const booked = new RegExp(`s=${schedule.id}\\.(\\d+)\\|`);
 
   for (const t of texts) {
@@ -169,12 +181,15 @@ async function onInterviewCancelled(schedule) {
     if (texts.some((x) => x.includes(key))) continue; // déjà annoncé
     const title =
       (t.match(/pour son entretien (.+?) (?:avec .+ )?le \*?\S+ \d{2}\/\d{2}\*? à \*?[^\s*]+\*?$/) || [])[1] ||
-      (t.includes("pour son entretien final") ? "final" : "");
-    const when = formatDate(new Date(Number(m[1]) * 1000).toISOString());
+      (t.match(/booked their (.+?) interview (?:with .+ )?on \*?\S+ \d{2}\/\d{2}\*? at \*?[^\s*]+\*?$/) || [])[1] ||
+      (t.includes("pour son entretien final") || t.includes("for their final interview") ? "final" : "");
+    const when = formatDate(new Date(Number(m[1]) * 1000).toISOString(), en);
     await postMessage({
       channel,
       threadTs: ts,
-      text: `L'entretien${title ? " " + title : ""} de <${base}?${key}|${name}> prévu ${when} a été annulé`,
+      text: en
+        ? `<${base}?${key}|${name}>'s${title ? " " + title : ""} interview scheduled ${when} has been cancelled`
+        : `L'entretien${title ? " " + title : ""} de <${base}?${key}|${name}> prévu ${when} a été annulé`,
     });
     texts.push(key);
   }

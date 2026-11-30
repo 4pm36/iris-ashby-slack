@@ -21,6 +21,7 @@ import {
   threadMessages,
   hasMarker,
   mention,
+  isEnglish,
 } from "../../lib/iris.js";
 import { postFeedback } from "../../lib/feedback.js";
 import { sendFeedbackRequests } from "../../lib/demandes.js";
@@ -106,7 +107,9 @@ async function remind(application, channel, now) {
   await postMessage({
     channel,
     threadTs: ts,
-    text: `${recruiter}, ${name} a passé son entretien final il y a plus de ${delay}, n'oublie pas de lui faire un retour.`,
+    text: isEnglish(full)
+      ? `${recruiter}, ${name} had their final interview more than ${delay === "48 h" ? "48 hours" : "7 days"} ago, don't forget to get back to them.`
+      : `${recruiter}, ${name} a passé son entretien final il y a plus de ${delay}, n'oublie pas de lui faire un retour.`,
     metadata: { event_type: "iris_relance", event_payload: { delay } },
   });
   return 1;

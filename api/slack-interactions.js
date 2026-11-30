@@ -143,7 +143,9 @@ export async function POST(request) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           replace_original: true,
-          text: `✅ Merci ! Ton feedback sur *${result.name}* (note ${note}) est enregistré.`,
+          text: result.en
+            ? `✅ Thanks! Your feedback on *${result.name}* (rating ${note}) has been saved.`
+            : `✅ Merci ! Ton feedback sur *${result.name}* (note ${note}) est enregistré.`,
         }),
       }).catch((e) => console.error("réponse Slack", e));
       if (result.feedback) await postFeedback(result.feedback).catch((e) => console.error("thread", e));
