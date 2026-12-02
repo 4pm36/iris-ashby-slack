@@ -9,6 +9,7 @@ import {
   applicationLink,
   jobPlan,
   postMessage,
+  jobTag,
   findThread,
   threadMessages,
   hasMarker,
@@ -89,8 +90,8 @@ async function onInterviewScheduled(schedule) {
     const label = STAGE_LABELS[kind] ?? (await getInterview(event.interviewId)).title;
     const who = await mentionAll(event.interviewers);
     const text = en
-      ? `<${link}?${key}|${name}> booked their ${label} interview` + (who ? ` with ${who}` : "") + ` ${formatDate(event.startTime, true)}`
-      : `<${link}?${key}|${name}> a pris RDV pour son entretien ${label}` +
+      ? `<${link}?${key}|${name}>${jobTag(application, true)} booked their ${label} interview` + (who ? ` with ${who}` : "") + ` ${formatDate(event.startTime, true)}`
+      : `<${link}?${key}|${name}>${jobTag(application)} a pris RDV pour son entretien ${label}` +
         (who ? ` avec ${who}` : "") +
         ` ${formatDate(event.startTime)}`;
     const posted = await postMessage({ channel, text, threadTs: ts });
