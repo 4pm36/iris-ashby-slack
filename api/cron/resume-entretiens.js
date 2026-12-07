@@ -41,10 +41,9 @@ function parisHour(d) {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false }).format(d));
 }
 
-// Lien LinkedIn si renseigné dans Ashby, sinon lien du profil Ashby
+// Lien du profil Ashby du candidat (RDV de l'agenda : on n'a pas sa candidature)
 function candidateLink(cand) {
-  const linkedin = (cand.socialLinks ?? []).find((l) => /linkedin/i.test(l.type ?? l.url))?.url;
-  return linkedin ?? cand.profileUrl ?? `https://app.ashbyhq.com/candidates/${cand.id}`;
+  return cand.profileUrl ?? `https://app.ashbyhq.com/candidates/${cand.id}`;
 }
 
 // ---------- Google Agenda (fichier iCal) ----------
@@ -183,7 +182,7 @@ export async function GET(request) {
     const names = await Promise.all(others.map(([id, n]) => userName(id, n)));
     const avec = names.length ? ` avec ${names.join(", ")}` : "";
 
-    lines.push(`• <${candidateLink(cand)}|${cand.name}> ${app.job?.title ?? ""}${avec}`);
+    lines.push(`• <${applicationLink(app)}|${cand.name}> ${app.job?.title ?? ""}${avec}`);
   }
 
   // 2. Google Agenda : RDV pris via tes liens de réservation
