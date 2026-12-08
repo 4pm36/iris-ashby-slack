@@ -3,7 +3,7 @@
 //   /api/debrief-test?application=<applicationId Ashby>  -> dernier entretien de la candidature
 
 import { getApplication, listAll, postMessage, isEnglish } from "../lib/iris.js";
-import { findMeeting, meetingText, screenDebrief, debriefRichText } from "../lib/debrief.js";
+import { findMeeting, meetingText, screenDebrief, debriefText, debriefFormats } from "../lib/debrief.js";
 
 export const maxDuration = 300;
 
@@ -33,7 +33,7 @@ export async function GET(request) {
     text: `🧪 Test debrief ${application.candidate.name}`,
     blocks: [
       { type: "section", text: { type: "mrkdwn", text: `🧪 *TEST* debrief pré-rempli pour ${application.candidate.name} (${meeting ? `note « ${meeting.title} »` : "pas de note de réunion : modèle vide"}). Rien n'est envoyé.` } },
-      { type: "input", block_id: "test", label: { type: "plain_text", text: en ? "Overall feedback" : "Feedback global" }, element: { type: "rich_text_input", action_id: "v", initial_value: debriefRichText(debrief, en) } },
+      { type: "input", block_id: "test", label: { type: "plain_text", text: en ? "Overall feedback" : "Feedback global" }, element: { type: "plain_text_input", action_id: "v", multiline: true, initial_value: debriefText(debrief, en).slice(0, 3000) } },
     ],
   });
 
@@ -43,5 +43,6 @@ export async function GET(request) {
     sections: [...text.matchAll(/^=== (.+) ===$/gm)].map((m) => m[1]),
     début: text.slice(0, 600),
     debrief,
+    html: debriefFormats(debriefText(debrief, en)).html,
   });
 }
