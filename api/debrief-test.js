@@ -1,9 +1,12 @@
 // Test du debrief de screencall (lib/debrief.js) : message à Léa seulement, sans bouton de note (rien n'est envoyé à Ashby).
 // À la main (header Authorization: Bearer CRON_SECRET) :
 //   /api/debrief-test?application=<applicationId Ashby>  -> dernier entretien de la candidature
+//   /api/debrief-test?application=<applicationId Ashby>&envoyer=1 -> (screencall) envoie pour de vrai la demande de feedback
+//      pré-remplie (avec les boutons de note) à chaque intervieweur de ce dernier entretien, si pas déjà envoyée
 
 import { getApplication, listAll, postMessage, isEnglish } from "../lib/iris.js";
 import { findMeeting, meetingText, screenDebrief, debriefText, debriefFormats } from "../lib/debrief.js";
+import { sendRequest } from "../lib/demandes.js";
 
 export const maxDuration = 300;
 
@@ -20,6 +23,13 @@ export async function GET(request) {
     .sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime));
   const ev = events[0];
   if (!ev) return Response.json({ error: "aucun entretien" }, { status: 400 });
+
+  if (new URL(request.url).searchParams.get("envoyer") === "1") {
+    const envoyés = [];
+    for (const user of ev.interviewers ?? [])
+      envoyés.push({ à: `${user.firstName} ${user.lastName}`, envoyé: await sendRequest({ application, ev, user, kind: "demande", screen: true }) });
+    return Response.json({ entretien: ev.startTime, envoyés });
+  }
 
   const en = isEnglish(application);
   const meeting = await findMeeting(application.candidate.name, ev.startTime);
