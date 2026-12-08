@@ -27,6 +27,8 @@ import { postFeedback } from "../../lib/feedback.js";
 import { sendFeedbackRequests } from "../../lib/demandes.js";
 
 // feedbacks soumis dans la dernière heure (FEEDBACK_WINDOW_MIN : autre durée, pour les tests en local)
+export const maxDuration = 300; // rédaction du debrief d'un screencall par Claude (lib/debrief.js)
+
 const FEEDBACK_WINDOW_MS = Number(process.env.FEEDBACK_WINDOW_MIN || 60) * 60 * 1000;
 const HOUR = 3600 * 1000;
 

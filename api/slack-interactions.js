@@ -11,6 +11,7 @@ import { postMessage } from "../lib/iris.js";
 import { submitFeedback } from "../lib/demandes.js";
 import { postFeedback } from "../lib/feedback.js";
 import { refuseEcartes } from "../lib/refus.js";
+import { richToFormats } from "../lib/debrief.js";
 
 export const maxDuration = 300; // refus de ~200 candidatures après la réponse à Slack
 
@@ -115,15 +116,18 @@ export async function POST(request) {
   if (!send) return new Response("");
 
   const note = JSON.parse(send.value).v;
-  const text = payload.state?.values?.texte?.v?.value?.trim();
-  if (!text) return new Response(""); // feedback global vide : le bouton ne fait rien
+  // Zone de texte simple, ou texte riche (screencall pré-rempli par Iris : titres en gras, listes)
+  const input = payload.state?.values?.texte?.v;
+  const rich = input?.rich_text_value ? richToFormats(input.rich_text_value) : null;
+  const text = (rich ? rich.text : input?.value)?.trim();
+  if (!text || rich?.empty) return new Response(""); // feedback global vide (ou modèle pas rempli) : le bouton ne fait rien
 
   // Slack attend une réponse en moins de 3 s : on répond tout de suite et on travaille ensuite.
   waitUntil(
     (async () => {
       let result;
       try {
-        result = await submitFeedback(send.value, text);
+        result = await submitFeedback(send.value, text, rich?.html || null);
       } catch (e) {
         // Ne devrait pas arriver (3 essais). Le message de l'intervieweur reste tel quel, il peut renvoyer ;
         // Léa est prévenue avec le contenu du feedback pour pouvoir le saisir elle-même.
