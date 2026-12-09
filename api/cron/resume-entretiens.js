@@ -9,9 +9,11 @@
 // GOOGLE_ICAL_URL, CRON_SECRET
 // En plus : rappel des candidats "en attente de décision" = entretien sur tes process ces 30 derniers jours,
 // candidature toujours active, toujours dans l'étape de cet entretien, et aucun autre entretien planifié.
+// En plus : alerte si un poste ouvert dans Ashby n'est relié à aucun channel (JOB_CHANNELS) ni marqué
+// comme non suivi (UNTRACKED_JOBS). Message envoyé même s'il n'y a eu aucun entretien.
 // Test à la main : /api/cron/resume-entretiens?force=1 (avec le header Authorization: Bearer CRON_SECRET)
 
-import { applicationLink, formatDay } from "../../lib/iris.js";
+import { applicationLink, formatDay, JOB_CHANNELS, UNTRACKED_JOBS } from "../../lib/iris.js";
 
 const ASHBY = "https://api.ashbyhq.com";
 const TZ = "Europe/Paris";
@@ -221,14 +223,30 @@ export async function GET(request) {
   }
   pending.sort((a, b) => a.start - b.start); // les plus anciens d'abord
 
+  // 4. Postes ouverts dans Ashby qu'Iris ne suit pas (oubli de les relier à un channel)
+  const unlinked = [];
+  cursor = undefined;
+  do {
+    const r = await ashby("job.list", { status: ["Open"], ...(cursor ? { cursor } : {}) });
+    for (const j of r.results) if (!JOB_CHANNELS[j.id] && !UNTRACKED_JOBS.has(j.id)) unlinked.push(j);
+    cursor = r.moreDataAvailable ? r.nextCursor : undefined;
+  } while (cursor);
+
   // Le week-end, pas de message s'il n'y a que la liste d'attente
   const weekend = ["Sat", "Sun"].includes(new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" }).format(now));
-  if (lines.length === 0 && (pending.length === 0 || weekend))
+  if (lines.length === 0 && unlinked.length === 0 && (pending.length === 0 || weekend))
     return Response.json({ sent: false, reason: "aucun entretien" });
 
   const parts = [];
   if (lines.length) parts.push(`Résumé des entretiens de la journée :\n\n${lines.join("\n")}`);
-  if (pending.length) parts.push(`Toujours en attente de décision :\n\n${pending.map((p) => p.line).join("\n")}`);
+  if (pending.length && (lines.length || !weekend))
+    parts.push(`Toujours en attente de décision :\n\n${pending.map((p) => p.line).join("\n")}`);
+  if (unlinked.length)
+    parts.push(
+      `:warning: Poste${unlinked.length > 1 ? "s" : ""} ouvert${unlinked.length > 1 ? "s" : ""} dans Ashby relié${unlinked.length > 1 ? "s" : ""} à aucun channel (Iris ne publie rien pour ${unlinked.length > 1 ? "eux" : "lui"}) :\n\n` +
+        unlinked.map((j) => `• ${j.title}`).join("\n") +
+        `\n\nDis-moi dans quel channel ${unlinked.length > 1 ? "les" : "le"} brancher, ou si Iris ne doit pas ${unlinked.length > 1 ? "les" : "le"} suivre.`
+    );
   const text = parts.join("\n\n");
   const slack = await fetch("https://slack.com/api/chat.postMessage", {
     method: "POST",
@@ -240,5 +258,5 @@ export async function GET(request) {
   }).then((r) => r.json());
 
   if (!slack.ok) throw new Error(`Slack: ${slack.error}`);
-  return Response.json({ sent: true, count: lines.length, pending: pending.length });
+  return Response.json({ sent: true, count: lines.length, pending: pending.length, unlinked: unlinked.length });
 }
