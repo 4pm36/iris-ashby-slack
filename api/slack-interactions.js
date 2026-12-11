@@ -1,6 +1,7 @@
 // Clics Slack d'Iris (Slack app > Interactivity > Request URL = /api/slack-interactions)
 // Message privé de demande de feedback : feedback global (zone de texte) + un bouton par note.
 // Clic sur une note -> feedback enregistré dans Ashby au nom de l'intervieweur, message remplacé par un merci,
+// (l'autre message du même entretien, demande ou relance, aussi),
 // puis feedback posté dans le thread du candidat.
 // Message privé de tri : bouton « Refuser les N écartés » (lib/refus.js) -> mail de refus + archivage dans Ashby,
 // puis le bouton est remplacé par le résultat.
@@ -8,7 +9,7 @@
 import crypto from "node:crypto";
 import { waitUntil } from "@vercel/functions";
 import { postMessage } from "../lib/iris.js";
-import { submitFeedback } from "../lib/demandes.js";
+import { submitFeedback, closeOtherRequests } from "../lib/demandes.js";
 import { postFeedback } from "../lib/feedback.js";
 import { refuseEcartes } from "../lib/refus.js";
 import { debriefFormats } from "../lib/debrief.js";
@@ -141,16 +142,18 @@ export async function POST(request) {
         }
         return;
       }
+      const merci = result.en
+        ? `✅ Thanks! Your feedback on *${result.name}* (rating ${note}) has been saved.`
+        : `✅ Merci ! Ton feedback sur *${result.name}* (note ${note}) est enregistré.`;
       await fetch(payload.response_url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          replace_original: true,
-          text: result.en
-            ? `✅ Thanks! Your feedback on *${result.name}* (rating ${note}) has been saved.`
-            : `✅ Merci ! Ton feedback sur *${result.name}* (note ${note}) est enregistré.`,
-        }),
+        body: JSON.stringify({ replace_original: true, text: merci }),
       }).catch((e) => console.error("réponse Slack", e));
+      // L'autre message du même entretien (demande ou relance) perd lui aussi son formulaire
+      await closeOtherRequests(payload.channel.id, JSON.parse(send.value).e, payload.message?.ts, merci).catch((e) =>
+        console.error("fermeture demandes", e)
+      );
       if (result.feedback) await postFeedback(result.feedback).catch((e) => console.error("thread", e));
     })()
   );
