@@ -108,6 +108,10 @@ function toBooking(ev, today, now) {
   return { name, email: email?.toLowerCase(), poste };
 }
 
+// Tes process : tu es dans l'équipe de recrutement de la candidature, sauf en simple Sourcer
+// (ex. poste passé à une autre recruteuse où tu restes Sourcer : ses candidats ne sont plus les tiens).
+const inTeam = (app, myId) => (app.hiringTeam ?? []).some((m) => m.userId === myId && !/sourcer/i.test(m.role ?? ""));
+
 // ---------- Cron ----------
 
 export async function GET(request) {
@@ -174,7 +178,7 @@ export async function GET(request) {
     const app = (await ashby("application.info", { applicationId })).results;
 
     // Seulement tes process : tu es dans l'équipe de recrutement ou tu as fait l'entretien
-    const inHiringTeam = (app.hiringTeam ?? []).some((m) => m.userId === myId);
+    const inHiringTeam = inTeam(app, myId);
     if (myId && !inHiringTeam && !who.has(myId)) continue;
 
     const cand = (await ashby("candidate.info", { id: app.candidate.id })).results;
@@ -210,7 +214,7 @@ export async function GET(request) {
     if (!h.last || h.future || parisDate(h.last.start) === today) continue;
     const app = (await ashby("application.info", { applicationId })).results;
     if (seenCandidates.has(app.candidate.id)) continue;
-    const inHiringTeam = (app.hiringTeam ?? []).some((m) => m.userId === myId);
+    const inHiringTeam = inTeam(app, myId);
     if (myId && !inHiringTeam && !h.interviewers.has(myId)) continue;
     if (app.status !== "Active" || app.currentInterviewStage?.id !== h.last.stageId) continue;
     const days = Math.floor((now - h.last.start) / DAY);
