@@ -38,7 +38,7 @@ async function trierTout(jobs, origin, auth) {
   const results = await Promise.all(
     jobs.map(async (job) => {
       try {
-        const res = await fetch(`${origin}/api/tri-poste?job=${job.id}`, { headers: { authorization: auth } });
+        const res = await fetch(`${origin}/api/tri-poste?job=${job.id}&grouped=1`, { headers: { authorization: auth } });
         return res.ok ? await res.json() : { job: job.title, error: `HTTP ${res.status}` };
       } catch (e) {
         return { job: job.title, error: String(e.message) };
@@ -53,6 +53,18 @@ async function trierTout(jobs, origin, auth) {
     await postMessage({
       channel: process.env.SLACK_USER_ID,
       text: `⚠️ Tri des candidatures non abouti pour : ${failed.map((r) => `${r.job} (${r.error})`).join(", ")}. Iris réessaiera au prochain passage.`,
+    }).catch(() => {});
+  }
+
+  // Plus de crédit Anthropic : une seule alerte pour tous les postes concernés.
+  const credit = results.filter((r) => r.credit);
+  if (credit.length && process.env.SLACK_USER_ID) {
+    await postMessage({
+      channel: process.env.SLACK_USER_ID,
+      text:
+        `⚠️ Plus de crédits sur la Console Claude : les CV de ${credit.length} poste${credit.length > 1 ? "s" : ""} n'ont pas été triés ` +
+        `(${credit.map((r) => r.job).join(", ")}). À recharger ici : https://platform.claude.com/spending/billing\n` +
+        `Iris réessaiera au prochain passage.`,
     }).catch(() => {});
   }
 
